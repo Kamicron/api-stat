@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class LeetifyService {
   private readonly apiKey: string;
 
-  constructor(private readonly configService: ConfigService) {
-    this.apiKey = this.configService.get<string>('LEETIFY_API_KEY') ?? '';
+  constructor() {
+    const raw = process.env.LEETIFY_API_KEY ?? '';
+    // Nettoyer les espaces et guillemets éventuels dans le .env
+    this.apiKey = raw.trim().replace(/^['"]|['"]$/g, '');
   }
 
   async fetchMatch(matchId: string): Promise<unknown> {

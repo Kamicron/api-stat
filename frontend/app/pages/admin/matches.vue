@@ -79,20 +79,32 @@ async function importMatch() {
   loading.value = true;
 
   try {
-    const res = await $fetch<typeof result.value extends infer T ? T : never>(
-      API_BASE + '/admin/matches/import',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token.value}`,
-        },
-        body: {
-          matchId: matchId.value,
-        },
+    const raw = await $fetch<any>(API_BASE + '/admin/matches/import', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token.value}`,
       },
-    );
+      body: {
+        matchId: matchId.value,
+      },
+    });
 
-    result.value = res as any;
+    const team2 = Array.isArray(raw.team_scores)
+      ? raw.team_scores.find((t: any) => t.team_number === 2)
+      : null;
+    const team3 = Array.isArray(raw.team_scores)
+      ? raw.team_scores.find((t: any) => t.team_number === 3)
+      : null;
+
+    result.value = {
+      matchId: raw.id ?? matchId.value,
+      mapName: raw.map_name ?? null,
+      finishedAt: raw.finished_at ?? null,
+      team2Score: team2?.score ?? null,
+      team3Score: team3?.score ?? null,
+      // Pour l'instant on ne sauvegarde pas encore en base dans cette version simplifiée
+      savedStatsCount: 0,
+    };
   } catch (e: any) {
     error.value = e?.data?.message ?? 'Erreur lors de l\'import du match';
   } finally {
