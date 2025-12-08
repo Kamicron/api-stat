@@ -368,6 +368,10 @@ type PlayerAggregate = {
   kpr: number; // kills par round
   dpr: number; // deaths par round
   rating2: number; // rating HLTV 2.0 approx
+  totalDamage: number;
+  rounds: number;
+  roundsSurvived: number;
+  tradedDeathsSucceed: number;
   totalFlashes: number;
   totalHe: number;
   totalMolotovs: number;
@@ -613,12 +617,20 @@ const leaderboards = computed(() => {
         totalMolotovs: 0,
         totalSmokes: 0,
         totalNades: 0,
+        totalDamage: 0,
+        rounds: 0,
+        roundsSurvived: 0,
+        tradedDeathsSucceed: 0,
       } as PlayerAggregate;
 
       existing.totalKills += p.totalKills;
       existing.totalDeaths += p.totalDeaths;
       existing.totalAssists += p.totalAssists;
       existing.matches += 1;
+      existing.totalDamage += p.totalDamage ?? 0;
+      existing.rounds += p.roundsCount ?? 0;
+      existing.roundsSurvived += p.roundsSurvived ?? 0;
+      existing.tradedDeathsSucceed += p.tradedDeathsSucceed ?? 0;
       // on additionne les kdRatio par match, on divisera à la fin
       existing.kd += p.kdRatio ?? 0;
       existing.totalFlashes += p.flashbangThrown ?? 0;
@@ -640,15 +652,17 @@ const leaderboards = computed(() => {
 
   const players = Array.from(byPlayer.values()).map((p) => {
     const matches = p.matches || 1;
-    const rounds = totalRoundsAllMatches || 1;
-    const kpr = p.totalKills / rounds;
-    const dpr = p.totalDeaths / rounds;
-    const apr = p.totalAssists / rounds;
-    const kast = 0; // à affiner si on ajoute cette stat
-    const adr = 0; // idem
-    const impact = 2.13 * kpr + 0.42 * apr - 0.41;
-    const rating2 =
-      0.0073 * kast + 0.3591 * kpr - 0.5329 * dpr + 0.2372 * impact + 0.0032 * adr + 0.1587;
+    const rounds = p.rounds || totalRoundsAllMatches || 1;
+
+    const { rating2, kpr, dpr } = computeHltvRating2({
+      kills: p.totalKills,
+      deaths: p.totalDeaths,
+      assists: p.totalAssists,
+      rounds,
+      totalDamage: p.totalDamage ?? 0,
+      roundsSurvived: p.roundsSurvived ?? 0,
+      tradedDeathsSucceed: p.tradedDeathsSucceed ?? 0,
+    });
 
     return {
       ...p,

@@ -233,6 +233,7 @@ const totals = computed(() => {
   let flashHitEnemy = 0;
   let flashHitTeam = 0;
   let flashesLeadingToKill = 0;
+  let totalDamage = 0;
   let tradeKillOpportunities = 0;
   let tradeKillAttempts = 0;
   let tradedDeathOpportunities = 0;
@@ -273,6 +274,7 @@ const totals = computed(() => {
     flashHitEnemy += entry.flashbangHitFoe ?? 0;
     flashHitTeam += entry.flashbangHitFriend ?? 0;
     flashesLeadingToKill += entry.flashbangLeadingToKill ?? 0;
+    totalDamage += entry.totalDamage ?? 0;
     tradeKillOpportunities += entry.tradeKillOpportunities ?? 0;
     tradeKillAttempts += entry.tradeKillAttempts ?? 0;
     tradedDeathOpportunities += entry.tradedDeathOpportunities ?? 0;
@@ -322,6 +324,7 @@ const totals = computed(() => {
     sprayAccuracyEnemySpottedSum,
     accuracyEnemySpottedSum,
     accuracyHeadSum,
+    totalDamage,
     entryCount,
   };
 });
@@ -421,23 +424,21 @@ const accuracyHead = computed(() => {
   return totals.value.accuracyHeadSum / count;
 });
 
-// Approximations : pas de KAST/ADR précis pour l'instant
-const kast = computed(() => 0);
-const adr = computed(() => 0);
+const totalDamage = computed(() => totals.value.totalDamage || 0);
 
-const impact = computed(
-  () => 2.13 * kpr.value + 0.42 * apr.value - 0.41,
-);
+const rating2 = computed(() => {
+  const { rating2 } = computeHltvRating2({
+    kills: totals.value.kills,
+    deaths: totals.value.deaths,
+    assists: totals.value.assists,
+    rounds: totals.value.rounds || 1,
+    totalDamage: totals.value.totalDamage || 0,
+    roundsSurvived: totals.value.roundsSurvived || 0,
+    tradedDeathsSucceed: totals.value.tradedDeathsSucceed || 0,
+  });
 
-const rating2 = computed(
-  () =>
-    0.0073 * kast.value +
-    0.3591 * kpr.value +
-    -0.5329 * dpr.value +
-    0.2372 * impact.value +
-    0.0032 * adr.value +
-    0.1587,
-);
+  return rating2;
+});
 
 // ----- Scores "HLTV-like" plus réalistes -----
 function clampScore(value: number) {
@@ -450,49 +451,13 @@ function clamp01(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
-// ratio de tirs utiles : balles tirées quand un ennemi est vu vs balles totales
-const shotEfficiency = computed(() => {
-  if (!shotsFired.value) return 0;
-  return shotsFiredEnemySpotted.value / shotsFired.value; // 0–1
-});
-
 const firepowerScore = computed(() => {
-  const kprNorm = clamp01(kpr.value / 1.2); // cap à 1
-
-  // qualité de visée (toutes ces métriques sont supposées entre 0 et 1)
-  const aimRaw =
-    (preaim.value +
-      sprayAccuracyEnemySpotted.value +
-      accuracyEnemySpotted.value +
-      accuracyHead.value) /
-    4;
-  const aimQuality = clamp01(aimRaw);
-
-  // temps de réaction : 200 ms = très bon, 700 ms = mauvais
-  let reactionComponent = 0;
-  if (reactionTime.value > 0) {
-    const clamped = Math.max(200, Math.min(700, reactionTime.value));
-    reactionComponent = clamp01((700 - clamped) / 500); // 0–1
-  }
-
-  // On construit un score normalisé 0–1, puis on le projette sur 0–90.
-  // Poids : 40% KPR, 20% tirs utiles, 30% qualité de visée, 10% réactivité.
-  const composite =
-    0.4 * kprNorm +
-    0.2 * clamp01(shotEfficiency.value) +
-    0.3 * aimQuality +
-    0.1 * reactionComponent; // 0–1
-
-  // Même avec toutes les métriques à 1, on plafonne à 90.
-  return clampScore(composite * 90);
+  // Firepower basé uniquement sur KPR : 1.2 KPR = 100/100
+  const kprNorm = kpr.value / 1.2;
+  return clampScore(kprNorm * 100);
 });
 
 const tradingScore = computed(() => {
-  const rounds = roundsPlayed.value || 1;
-
-  const killAttemptsPerRound = tradeKillAttempts.value / rounds;
-  const deathAttemptsPerRound = tradedDeathAttempts.value / rounds;
-
   const killSuccessRate = tradeKillAttempts.value
     ? tradeKills.value / tradeKillAttempts.value
     : 0;
@@ -500,36 +465,33 @@ const tradingScore = computed(() => {
     ? tradedDeathsSucceed.value / tradedDeathAttempts.value
     : 0;
 
-  const volume = (killAttemptsPerRound + deathAttemptsPerRound) * 30; // volume de trades
-  const success = (killSuccessRate + deathSuccessRate) * 35; // réussite
-
-  const raw = volume + success;
-  if (!raw) return 0;
-  return clampScore(raw);
+  const avgRate = (killSuccessRate + deathSuccessRate) / 2; // 0–1
+  return clampScore(avgRate * 100);
 });
 
 const utilityScore = computed(() => {
   const rounds = roundsPlayed.value || 1;
-  const flashesEnemyPerRound = flashHitEnemy.value / rounds; // plus c'est haut, mieux c'est
-  const flashesTeamPerRound = flashHitTeam.value / rounds; // doit pénaliser
-  const leadingPerRound = flashesLeadingToKill.value / rounds; // très positif
 
-  // Base positive : HE qui font des dégâts ennemis, utilité non utilisée à la mort,
-  // bon counter-strafing, flashes qui mènent à un kill et assists
-  const positive =
-    flashesEnemyPerRound * 30 +
-    leadingPerRound * 60 +
-    heFoesDamageAvg.value * 0.4 +
-    utilityOnDeathAvg.value * 0.05 +
-    counterStrafingGoodRatio.value * 15 +
-    flashAssist.value * 2;
+  // Moyennes par round / par carte
+  const heFoesPerRound = heFoesDamageAvg.value; // déjà une moyenne par round
+  const heFriendsPerRound = heFriendsDamageAvg.value;
+  const flashesEnemyPerRound = flashHitEnemy.value / rounds;
+  const flashesTeamPerRound = flashHitTeam.value / rounds;
+  const friendlyHitsPerRound = friendlyHits.value / rounds;
 
-  // Malus : dégâts HE sur mates, flashes sur mates et team hits en général
-  const negative =
-    flashesTeamPerRound * 60 + heFriendsDamageAvg.value * 0.8 + friendlyHits.value * 0.5;
+  // Utilité positive : dégâts HE sur ennemis + flashes qui touchent des ennemis
+  const utiPositive = heFoesPerRound * 0.2 + flashesEnemyPerRound * 15;
 
-  const raw = positive - negative;
-  return clampScore(raw);
+  // Utilité négative : dégâts HE / flashes sur mates + balles sur mates
+  const utiNegative =
+    heFriendsPerRound * 0.4 + flashesTeamPerRound * 25 + friendlyHitsPerRound * 5;
+
+  const total = utiPositive + utiNegative;
+  if (total <= 0) return 0;
+
+  // Pourcentage de "bonne utilité" sur l'ensemble de tes stuffs
+  const share = utiPositive / total; // 0–1
+  return clampScore(share * 100);
 });
 
 const clutchScore = computed(() => {
