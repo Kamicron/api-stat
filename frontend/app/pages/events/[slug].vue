@@ -40,6 +40,59 @@
           </div>
         </div>
 
+        <div class="event-page__bento event-page__bento--secondary">
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Balles tirées (équipe suivie)</p>
+            <p class="event-page__bento-value">{{ funStats.totalShots }}</p>
+            <p class="event-page__bento-sub">
+              {{ funStats.shotsPerKill.toFixed(1) }} balles par kill en moyenne
+            </p>
+          </div>
+
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Team hits</p>
+            <p class="event-page__bento-value">{{ funStats.friendlyHits }}</p>
+            <p class="event-page__bento-sub">
+              {{ funStats.friendlyHeadshots }} HS sur des mates 😬
+            </p>
+          </div>
+
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Utilitaires</p>
+            <p class="event-page__bento-value">{{ funStats.totalNades }}</p>
+            <p class="event-page__bento-sub">
+              {{ funStats.totalFlashes }} flashes, {{ funStats.totalHe }} HE, {{ funStats.totalMolotovs }} molos
+            </p>
+          </div>
+        </div>
+
+        <div class="event-page__bento event-page__bento--secondary">
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Headshot % (équipe suivie)</p>
+            <p class="event-page__bento-value">{{ advancedStats.hsPercent.toFixed(1) }}%</p>
+            <p class="event-page__bento-sub">
+              {{ advancedStats.totalHeadshotKills }} HS sur {{ overview.totalTeamKills }} kills
+            </p>
+          </div>
+
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Multi-kills</p>
+            <p class="event-page__bento-value">{{ advancedStats.totalMultiKills }}</p>
+            <p class="event-page__bento-sub">
+              {{ advancedStats.multi2k }} 2K · {{ advancedStats.multi3k }} 3K · {{ advancedStats.multi4k }} 4K · {{
+                advancedStats.multi5k }} 5K
+            </p>
+          </div>
+
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Rounds survécus</p>
+            <p class="event-page__bento-value">{{ advancedStats.roundsSurvived }}</p>
+            <p class="event-page__bento-sub">
+              {{ advancedStats.roundsSurvivedPercent.toFixed(1) }}% des rounds joués
+            </p>
+          </div>
+        </div>
+
         <section class="event-page__matches">
           <h2 class="event-page__section-title">Matchs</h2>
           <div v-if="!event.matches.length" class="event-page__empty">
@@ -150,6 +203,27 @@ type MatchPlayerStats = {
   totalDeaths: number;
   totalAssists: number;
   kdRatio: number;
+  shotsFired?: number;
+  shotsFiredEnemySpotted?: number;
+  shotsHitFriend?: number;
+  shotsHitFriendHead?: number;
+  flashbangHitFriend?: number;
+  flashbangHitFoe?: number;
+  flashbangThrown?: number;
+  heThrown?: number;
+  molotovThrown?: number;
+  smokeThrown?: number;
+  totalHsKills?: number;
+  multi1k?: number;
+  multi2k?: number;
+  multi3k?: number;
+  multi4k?: number;
+  multi5k?: number;
+  roundsSurvived?: number;
+  roundsSurvivedPercentage?: number;
+  flashbangLeadingToKill?: number;
+  tradeKillsSucceed?: number;
+  tradedDeathsSucceed?: number;
 };
 
 type MatchSummary = {
@@ -235,6 +309,141 @@ const overview = computed(() => {
     totalTeamKills,
     avgTeamKillsPerMatch,
     totalRounds,
+  };
+});
+
+const funStats = computed(() => {
+  const ev = event.value;
+  if (!ev) {
+    return {
+      totalShots: 0,
+      shotsPerKill: 0,
+      friendlyHits: 0,
+      friendlyHeadshots: 0,
+      totalFlashes: 0,
+      totalHe: 0,
+      totalMolotovs: 0,
+      totalSmokes: 0,
+      totalNades: 0,
+    };
+  }
+
+  let totalShots = 0;
+  let friendlyHits = 0;
+  let friendlyHeadshots = 0;
+  let totalFlashes = 0;
+  let totalHe = 0;
+  let totalMolotovs = 0;
+  let totalSmokes = 0;
+
+  for (const match of ev.matches) {
+    if (!match.myTeamNumber) continue;
+
+    for (const p of match.playerStats) {
+      if (p.initialTeamNumber !== match.myTeamNumber) continue;
+
+      totalShots += p.shotsFired ?? 0;
+      friendlyHits += p.shotsHitFriend ?? 0;
+      friendlyHeadshots += p.shotsHitFriendHead ?? 0;
+      totalFlashes += p.flashbangThrown ?? 0;
+      totalHe += p.heThrown ?? 0;
+      totalMolotovs += p.molotovThrown ?? 0;
+      totalSmokes += p.smokeThrown ?? 0;
+    }
+  }
+
+  const totalKills = overview.value.totalTeamKills;
+  const shotsPerKill = totalKills ? totalShots / totalKills : 0;
+  const totalNades = totalFlashes + totalHe + totalMolotovs + totalSmokes;
+
+  return {
+    totalShots,
+    shotsPerKill,
+    friendlyHits,
+    friendlyHeadshots,
+    totalFlashes,
+    totalHe,
+    totalMolotovs,
+    totalSmokes,
+    totalNades,
+  };
+});
+
+const advancedStats = computed(() => {
+  const ev = event.value;
+  if (!ev) {
+    return {
+      totalHeadshotKills: 0,
+      hsPercent: 0,
+      multi1k: 0,
+      multi2k: 0,
+      multi3k: 0,
+      multi4k: 0,
+      multi5k: 0,
+      totalMultiKills: 0,
+      roundsSurvived: 0,
+      roundsSurvivedPercent: 0,
+      flashesLeadingToKill: 0,
+      tradeKills: 0,
+      tradedDeaths: 0,
+    };
+  }
+
+  let totalHeadshotKills = 0;
+  let multi1k = 0;
+  let multi2k = 0;
+  let multi3k = 0;
+  let multi4k = 0;
+  let multi5k = 0;
+  let roundsSurvived = 0;
+  let totalRoundsForTeam = 0;
+  let flashesLeadingToKill = 0;
+  let tradeKills = 0;
+  let tradedDeaths = 0;
+
+  for (const match of ev.matches) {
+    if (!match.myTeamNumber) continue;
+
+    const rounds =
+      (typeof match.team2Score === 'number' ? match.team2Score : 0) +
+      (typeof match.team3Score === 'number' ? match.team3Score : 0);
+    totalRoundsForTeam += rounds;
+
+    for (const p of match.playerStats) {
+      if (p.initialTeamNumber !== match.myTeamNumber) continue;
+
+      totalHeadshotKills += p.totalHsKills ?? 0;
+      multi1k += p.multi1k ?? 0;
+      multi2k += p.multi2k ?? 0;
+      multi3k += p.multi3k ?? 0;
+      multi4k += p.multi4k ?? 0;
+      multi5k += p.multi5k ?? 0;
+      roundsSurvived += p.roundsSurvived ?? 0;
+      flashesLeadingToKill += p.flashbangLeadingToKill ?? 0;
+      tradeKills += p.tradeKillsSucceed ?? 0;
+      tradedDeaths += p.tradedDeathsSucceed ?? 0;
+    }
+  }
+
+  const totalKills = overview.value.totalTeamKills;
+  const hsPercent = totalKills ? (totalHeadshotKills / totalKills) * 100 : 0;
+  const roundsSurvivedPercent = totalRoundsForTeam ? (roundsSurvived / totalRoundsForTeam) * 100 : 0;
+  const totalMultiKills = multi2k + multi3k + multi4k + multi5k;
+
+  return {
+    totalHeadshotKills,
+    hsPercent,
+    multi1k,
+    multi2k,
+    multi3k,
+    multi4k,
+    multi5k,
+    totalMultiKills,
+    roundsSurvived,
+    roundsSurvivedPercent,
+    flashesLeadingToKill,
+    tradeKills,
+    tradedDeaths,
   };
 });
 
