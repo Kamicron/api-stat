@@ -21,7 +21,7 @@
           </button>
           <button
             class="inline-flex items-center rounded-md bg-emerald-500 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-emerald-400 disabled:opacity-60"
-            :disabled="loading || !matchId || !result" @click="importMatch">
+            :disabled="loading || !matchId" @click="importMatch">
             <span v-if="!loading">Sauvegarder</span>
             <span v-else>Sauvegarde...</span>
           </button>

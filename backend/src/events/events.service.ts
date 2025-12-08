@@ -21,4 +21,20 @@ export class EventsService {
     });
     return this.eventRepository.save(event);
   }
+
+  findBySlugWithMatches(slug: string) {
+    return this.eventRepository.findOne({
+      where: { slug },
+      relations: {
+        matches: {
+          playerStats: true,
+        },
+      },
+      order: {
+        matches: {
+          finishedAt: 'DESC',
+        },
+      },
+    });
+  }
 }

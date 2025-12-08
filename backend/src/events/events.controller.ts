@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { EventsService } from './events.service';
 
 class CreateEventDto {
@@ -18,5 +18,10 @@ export class EventsController {
   @Post()
   create(@Body() body: CreateEventDto) {
     return this.eventsService.create(body);
+  }
+
+  @Get(':slug')
+  findOneBySlug(@Param('slug') slug: string) {
+    return this.eventsService.findBySlugWithMatches(slug);
   }
 }
