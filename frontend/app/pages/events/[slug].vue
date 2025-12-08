@@ -93,6 +93,82 @@
           </div>
         </div>
 
+        <section class="event-page__leaderboards">
+          <h2 class="event-page__section-title">Classement</h2>
+          <div class="event-page__leaderboards-grid">
+            <div class="event-page__leaderboard-card">
+              <h3 class="event-page__leaderboard-title">Meilleurs K/D</h3>
+              <table class="event-page__leaderboard-table">
+                <thead>
+                  <tr>
+                    <th
+                      class="event-page__leaderboard-cell event-page__leaderboard-cell--head event-page__leaderboard-cell--left">
+                      Joueur</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">K/D</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">K / match</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">D / match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in leaderboards.topByKd" :key="p.key">
+                    <td class="event-page__leaderboard-cell event-page__leaderboard-cell--left" :title="p.name">{{
+                      p.name }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.kd.toFixed(2) }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.avgKills.toFixed(1) }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.avgDeaths.toFixed(1) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="event-page__leaderboard-card">
+              <h3 class="event-page__leaderboard-title">Plus de kills</h3>
+              <table class="event-page__leaderboard-table">
+                <thead>
+                  <tr>
+                    <th
+                      class="event-page__leaderboard-cell event-page__leaderboard-cell--head event-page__leaderboard-cell--left">
+                      Joueur</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">Kills</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">K / match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in leaderboards.topByKills" :key="p.key">
+                    <td class="event-page__leaderboard-cell event-page__leaderboard-cell--left" :title="p.name">{{
+                      p.name }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.totalKills }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.avgKills.toFixed(1) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="event-page__leaderboard-card">
+              <h3 class="event-page__leaderboard-title">Rois de l'uti</h3>
+              <table class="event-page__leaderboard-table">
+                <thead>
+                  <tr>
+                    <th
+                      class="event-page__leaderboard-cell event-page__leaderboard-cell--head event-page__leaderboard-cell--left">
+                      Joueur</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">Stuffs</th>
+                    <th class="event-page__leaderboard-cell event-page__leaderboard-cell--head">Stuffs / match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in leaderboards.topByNades" :key="p.key">
+                    <td class="event-page__leaderboard-cell event-page__leaderboard-cell--left" :title="p.name">{{
+                      p.name }}</td>
+                    <td class="event-page__leaderboard-cell">{{ p.totalNades }}</td>
+                    <td class="event-page__leaderboard-cell">{{ (p.totalNades / (p.matches || 1)).toFixed(1) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <section class="event-page__matches">
           <h2 class="event-page__section-title">Matchs</h2>
           <div v-if="!event.matches.length" class="event-page__empty">
@@ -198,6 +274,7 @@ const slug = computed(() => route.params.slug as string);
 type MatchPlayerStats = {
   id: number;
   name: string;
+  steam64Id?: string;
   initialTeamNumber: number;
   totalKills: number;
   totalDeaths: number;
@@ -243,6 +320,24 @@ type EventWithMatches = {
   name: string;
   slug: string;
   matches: MatchSummary[];
+};
+
+type PlayerAggregate = {
+  key: string;
+  name: string;
+  totalKills: number;
+  totalDeaths: number;
+  totalAssists: number;
+  // moyennes par match
+  avgKills: number;
+  avgDeaths: number;
+  kd: number; // moyenne des kdRatio par match
+  matches: number;
+  totalFlashes: number;
+  totalHe: number;
+  totalMolotovs: number;
+  totalSmokes: number;
+  totalNades: number;
 };
 
 const { data, pending } = await useAsyncData<EventWithMatches | null>(
@@ -444,6 +539,91 @@ const advancedStats = computed(() => {
     flashesLeadingToKill,
     tradeKills,
     tradedDeaths,
+  };
+});
+
+const leaderboards = computed(() => {
+  const ev = event.value;
+  if (!ev) {
+    return {
+      topByKd: [] as PlayerAggregate[],
+      topByKills: [] as PlayerAggregate[],
+      topByNades: [] as PlayerAggregate[],
+    };
+  }
+
+  const byPlayer = new Map<string, PlayerAggregate>();
+
+  for (const match of ev.matches) {
+    if (!match.myTeamNumber) continue;
+
+    for (const p of match.playerStats) {
+      if (p.initialTeamNumber !== match.myTeamNumber) continue;
+
+      // on regroupe par joueur (steam64Id si dispo, sinon name)
+      const key = p.steam64Id ?? p.name;
+      const existing = byPlayer.get(key) || {
+        key,
+        name: p.name,
+        totalKills: 0,
+        totalDeaths: 0,
+        totalAssists: 0,
+        avgKills: 0,
+        avgDeaths: 0,
+        kd: 0,
+        matches: 0,
+        totalFlashes: 0,
+        totalHe: 0,
+        totalMolotovs: 0,
+        totalSmokes: 0,
+        totalNades: 0,
+      } as PlayerAggregate;
+
+      existing.totalKills += p.totalKills;
+      existing.totalDeaths += p.totalDeaths;
+      existing.totalAssists += p.totalAssists;
+      existing.matches += 1;
+      // on additionne les kdRatio par match, on divisera à la fin
+      existing.kd += p.kdRatio ?? 0;
+      existing.totalFlashes += p.flashbangThrown ?? 0;
+      existing.totalHe += p.heThrown ?? 0;
+      existing.totalMolotovs += p.molotovThrown ?? 0;
+      existing.totalSmokes += p.smokeThrown ?? 0;
+      existing.totalNades = existing.totalFlashes + existing.totalHe + existing.totalMolotovs + existing.totalSmokes;
+
+      byPlayer.set(key, existing);
+    }
+  }
+
+  const players = Array.from(byPlayer.values()).map((p) => {
+    const matches = p.matches || 1;
+    return {
+      ...p,
+      // moyenne de kdRatio sur les matchs joués
+      kd: p.matches ? p.kd / p.matches : 0,
+      avgKills: p.totalKills / matches,
+      avgDeaths: p.totalDeaths / matches,
+    } as PlayerAggregate;
+  });
+
+  const topByKd = players
+    .filter((p) => p.totalKills > 0)
+    .sort((a, b) => b.kd - a.kd)
+    .slice(0, 5);
+
+  const topByKills = [...players]
+    .sort((a, b) => b.totalKills - a.totalKills)
+    .slice(0, 5);
+
+  const topByNades = [...players]
+    .filter((p) => p.totalNades > 0)
+    .sort((a, b) => b.totalNades - a.totalNades)
+    .slice(0, 5);
+
+  return {
+    topByKd,
+    topByKills,
+    topByNades,
   };
 });
 
@@ -685,6 +865,52 @@ function formatKd(kd: number) {
   }
 
   &__stats-cell--left {
+    text-align: left;
+  }
+
+  &__leaderboards {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+  }
+
+  &__leaderboards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: $spacing-md;
+  }
+
+  &__leaderboard-card {
+    border-radius: $radius-md;
+    padding: $spacing-md;
+    background-color: $color-surface;
+    border: 1px solid $color-border;
+  }
+
+  &__leaderboard-title {
+    font-size: $font-size-sm;
+    font-weight: 600;
+    margin-bottom: $spacing-sm;
+  }
+
+  &__leaderboard-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  &__leaderboard-cell {
+    border-bottom: 1px solid $color-border;
+    padding: 4px 8px;
+    text-align: right;
+    font-size: $font-size-xs;
+  }
+
+  &__leaderboard-cell--head {
+    background-color: $color-surface-alt;
+    font-weight: 500;
+  }
+
+  &__leaderboard-cell--left {
     text-align: left;
   }
 }
