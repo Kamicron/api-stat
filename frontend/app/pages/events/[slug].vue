@@ -93,6 +93,38 @@
           </div>
         </div>
 
+        <section class="event-page__players">
+          <h2 class="event-page__section-title">Top 5 joueurs</h2>
+          <div class="event-page__players-grid">
+            <NuxtLink v-for="p in leaderboards.topByRating" :key="p.key" :to="playerLink(p.key)"
+              class="event-page__player-card">
+              <div class="event-page__player-header">
+                <p class="event-page__player-name" :title="p.name">{{ p.name }}</p>
+                <p class="event-page__player-rating-label">Rating 2.0</p>
+              </div>
+              <p class="event-page__player-rating">{{ p.rating2.toFixed(2) }}</p>
+              <div class="event-page__player-bar">
+                <div class="event-page__player-bar-fill"
+                  :style="{ width: Math.min(100, Math.max(0, (p.rating2 / 2) * 100)).toFixed(0) + '%' }" />
+              </div>
+              <dl class="event-page__player-meta">
+                <div>
+                  <dt>K/D</dt>
+                  <dd>{{ p.kd.toFixed(2) }}</dd>
+                </div>
+                <div>
+                  <dt>KPR</dt>
+                  <dd>{{ p.kpr.toFixed(2) }}</dd>
+                </div>
+                <div>
+                  <dt>DPR</dt>
+                  <dd>{{ p.dpr.toFixed(2) }}</dd>
+                </div>
+              </dl>
+            </NuxtLink>
+          </div>
+        </section>
+
         <section class="event-page__leaderboards">
           <h2 class="event-page__section-title">Classement</h2>
           <div class="event-page__leaderboards-grid">
@@ -333,6 +365,9 @@ type PlayerAggregate = {
   avgDeaths: number;
   kd: number; // moyenne des kdRatio par match
   matches: number;
+  kpr: number; // kills par round
+  dpr: number; // deaths par round
+  rating2: number; // rating HLTV 2.0 approx
   totalFlashes: number;
   totalHe: number;
   totalMolotovs: number;
@@ -549,6 +584,7 @@ const leaderboards = computed(() => {
       topByKd: [] as PlayerAggregate[],
       topByKills: [] as PlayerAggregate[],
       topByNades: [] as PlayerAggregate[],
+      topByRating: [] as PlayerAggregate[],
     };
   }
 
@@ -595,14 +631,34 @@ const leaderboards = computed(() => {
     }
   }
 
+  const totalRoundsAllMatches = event.value.matches.reduce((acc, match) => {
+    const rounds =
+      (typeof match.team2Score === 'number' ? match.team2Score : 0) +
+      (typeof match.team3Score === 'number' ? match.team3Score : 0);
+    return acc + rounds;
+  }, 0);
+
   const players = Array.from(byPlayer.values()).map((p) => {
     const matches = p.matches || 1;
+    const rounds = totalRoundsAllMatches || 1;
+    const kpr = p.totalKills / rounds;
+    const dpr = p.totalDeaths / rounds;
+    const apr = p.totalAssists / rounds;
+    const kast = 0; // à affiner si on ajoute cette stat
+    const adr = 0; // idem
+    const impact = 2.13 * kpr + 0.42 * apr - 0.41;
+    const rating2 =
+      0.0073 * kast + 0.3591 * kpr - 0.5329 * dpr + 0.2372 * impact + 0.0032 * adr + 0.1587;
+
     return {
       ...p,
       // moyenne de kdRatio sur les matchs joués
       kd: p.matches ? p.kd / p.matches : 0,
       avgKills: p.totalKills / matches,
       avgDeaths: p.totalDeaths / matches,
+      kpr,
+      dpr,
+      rating2,
     } as PlayerAggregate;
   });
 
@@ -620,10 +676,16 @@ const leaderboards = computed(() => {
     .sort((a, b) => b.totalNades - a.totalNades)
     .slice(0, 5);
 
+  const topByRating = [...players]
+    .filter((p) => p.totalKills > 0)
+    .sort((a, b) => b.rating2 - a.rating2)
+    .slice(0, 5);
+
   return {
     topByKd,
     topByKills,
     topByNades,
+    topByRating,
   };
 });
 
@@ -636,6 +698,10 @@ function formatDate(value: string | null) {
 function formatKd(kd: number) {
   if (!kd && kd !== 0) return '';
   return kd.toFixed(2);
+}
+
+function playerLink(key: string) {
+  return `/players/${encodeURIComponent(key)}?event=${encodeURIComponent(slug.value)}`;
 }
 </script>
 
@@ -866,6 +932,90 @@ function formatKd(kd: number) {
 
   &__stats-cell--left {
     text-align: left;
+  }
+
+  &__players {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+  }
+
+  &__players-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: $spacing-md;
+
+    @media (min-width: 1200px) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+
+  &__player-card {
+    border-radius: $radius-lg;
+    padding: $spacing-md;
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.12), $color-surface);
+    border: 1px solid $color-border;
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-sm;
+  }
+
+  &__player-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  &__player-name {
+    font-size: $font-size-sm;
+    font-weight: 600;
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__player-rating-label {
+    font-size: $font-size-xs;
+    color: $color-text-soft;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  &__player-rating {
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  &__player-bar {
+    width: 100%;
+    height: 4px;
+    border-radius: $radius-pill;
+    background-color: $color-surface-alt;
+    overflow: hidden;
+  }
+
+  &__player-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, $color-accent-soft, $color-accent);
+  }
+
+  &__player-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: $spacing-sm;
+    font-size: $font-size-xs;
+    color: $color-text-soft;
+
+    dt {
+      margin-bottom: 2px;
+    }
+
+    dd {
+      font-weight: 500;
+      color: $color-text;
+    }
   }
 
   &__leaderboards {
