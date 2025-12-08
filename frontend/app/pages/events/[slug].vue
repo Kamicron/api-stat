@@ -1,115 +1,136 @@
 <template>
-  <div class="min-h-screen bg-slate-950 text-slate-50">
-    <main class="max-w-5xl mx-auto px-6 py-10 space-y-6">
-      <header class="flex items-center justify-between gap-4">
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight">{{ event?.name || 'Événement' }}</h1>
-          <p class="text-sm text-slate-400" v-if="event">
-            Slug : <span class="font-mono">{{ event.slug }}</span>
-          </p>
+  <div class="event-page">
+    <main class="event-page__main">
+      <header class="event-page__header">
+        <div class="event-page__header-left">
+          <h1 class="event-page__title">{{ event?.name || 'Événement' }}</h1>
+          <p v-if="event" class="event-page__slug">Slug : {{ event.slug }}</p>
         </div>
-        <NuxtLink to="/"
-          class="inline-flex items-center rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-slate-100 hover:bg-slate-700 border border-slate-700">
+        <NuxtLink to="/" class="event-page__back-link">
           ← Retour aux événements
         </NuxtLink>
       </header>
 
-      <section v-if="pending" class="text-sm text-slate-400">
+      <section v-if="pending" class="event-page__loading">
         Chargement des données de l'événement...
       </section>
 
-      <section v-else-if="!event" class="text-sm text-red-400">
+      <section v-else-if="!event" class="event-page__error">
         Événement introuvable.
       </section>
 
-      <section v-else class="space-y-4">
-        <h2 class="text-sm font-semibold">Matchs</h2>
-        <div v-if="!event.matches.length" class="text-sm text-slate-500">
-          Aucun match importé pour cet événement pour l'instant.
-        </div>
-        <div v-else class="space-y-3">
-          <div v-for="match in event.matches" :key="match.id"
-            class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="space-y-0.5">
-                <div class="font-mono text-[11px] text-slate-400 break-all">Leetify ID : {{ match.leetifyId }}</div>
-                <div class="text-sm">
-                  Map : <span class="font-mono">{{ match.mapName }}</span>
-                </div>
-                <div>
-                  Score :
-                  <span class="font-mono">{{ match.team2Score ?? '-' }} - {{ match.team3Score ?? '-' }}</span>
-                </div>
-              </div>
-              <div class="text-right text-[11px] text-slate-400 space-y-1">
-                <div v-if="match.finishedAt">
-                  {{ formatDate(match.finishedAt) }}
-                </div>
-                <div v-if="match.myTeamNumber">
-                  <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
-                    :class="match.myTeamWon ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/10 text-red-300 border border-red-500/40'">
-                    {{ match.myTeamWon ? 'Victoire' : 'Défaite' }} (équipe {{ match.myTeamNumber }})
-                  </span>
-                </div>
-              </div>
-            </div>
+      <section v-else class="event-page__content">
+        <div class="event-page__bento">
+          <div class="event-page__bento-card event-page__bento-card--winrate">
+            <p class="event-page__bento-label">Winrate</p>
+            <p class="event-page__bento-value">{{ overview.winrate.toFixed(1) }}%</p>
+            <p class="event-page__bento-sub">{{ overview.wins }} victoires / {{ overview.played }} matchs</p>
+          </div>
 
-            <details class="text-[11px] text-slate-300">
-              <summary class="cursor-pointer text-slate-400 hover:text-slate-200">
-                Voir les stats joueurs ({{ match.playerStats.length }})
-              </summary>
-              <div class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <h3 class="font-semibold mb-1 text-xs">Équipe 2</h3>
-                  <table class="w-full border-collapse text-[11px]">
-                    <thead class="bg-slate-900/60">
-                      <tr>
-                        <th class="border border-slate-800 px-2 py-1 text-left">Joueur</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">K</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">D</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">A</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">K/D</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="p in match.playerStats.filter((ps) => ps.initialTeamNumber === 2)" :key="p.id">
-                        <td class="border border-slate-800 px-2 py-1 truncate" :title="p.name">{{ p.name }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalKills }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalDeaths }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalAssists }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ formatKd(p.kdRatio) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Kills de l'équipe suivie</p>
+            <p class="event-page__bento-value">{{ overview.totalTeamKills }}</p>
+            <p class="event-page__bento-sub">{{ overview.avgTeamKillsPerMatch.toFixed(1) }} par match en moyenne</p>
+          </div>
 
-                <div>
-                  <h3 class="font-semibold mb-1 text-xs">Équipe 3</h3>
-                  <table class="w-full border-collapse text-[11px]">
-                    <thead class="bg-slate-900/60">
-                      <tr>
-                        <th class="border border-slate-800 px-2 py-1 text-left">Joueur</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">K</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">D</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">A</th>
-                        <th class="border border-slate-800 px-2 py-1 text-right">K/D</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="p in match.playerStats.filter((ps) => ps.initialTeamNumber === 3)" :key="p.id">
-                        <td class="border border-slate-800 px-2 py-1 truncate" :title="p.name">{{ p.name }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalKills }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalDeaths }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ p.totalAssists }}</td>
-                        <td class="border border-slate-800 px-2 py-1 text-right">{{ formatKd(p.kdRatio) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </details>
+          <div class="event-page__bento-card">
+            <p class="event-page__bento-label">Matchs importés</p>
+            <p class="event-page__bento-value">{{ overview.totalMatches }}</p>
+            <p class="event-page__bento-sub">{{ overview.totalRounds }} manches jouées</p>
           </div>
         </div>
+
+        <section class="event-page__matches">
+          <h2 class="event-page__section-title">Matchs</h2>
+          <div v-if="!event.matches.length" class="event-page__empty">
+            Aucun match importé pour cet événement pour l'instant.
+          </div>
+          <div v-else class="event-page__matches-list">
+            <article v-for="match in event.matches" :key="match.id" class="event-page__match-card">
+              <div class="event-page__match-header">
+                <div class="event-page__match-main">
+                  <div class="event-page__match-id">Leetify ID : {{ match.leetifyId }}</div>
+                  <div class="event-page__match-map">Map : {{ match.mapName }}</div>
+                  <div class="event-page__match-score">
+                    Score : {{ match.team2Score ?? '-' }} - {{ match.team3Score ?? '-' }}
+                  </div>
+                </div>
+                <div class="event-page__match-meta">
+                  <div v-if="match.finishedAt" class="event-page__match-date">
+                    {{ formatDate(match.finishedAt) }}
+                  </div>
+                  <div v-if="match.myTeamNumber" class="event-page__match-result">
+                    <span :class="[
+                      'event-page__match-result-pill',
+                      match.myTeamWon ? 'event-page__match-result-pill--win' : 'event-page__match-result-pill--loss',
+                    ]">
+                      {{ match.myTeamWon ? 'Victoire' : 'Défaite' }} (équipe {{ match.myTeamNumber }})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <details class="event-page__match-details">
+                <summary class="event-page__match-details-summary">
+                  Voir les stats joueurs ({{ match.playerStats.length }})
+                </summary>
+                <div class="event-page__match-details-grid">
+                  <div class="event-page__team-block">
+                    <h3 class="event-page__team-title">Équipe 2</h3>
+                    <table class="event-page__stats-table">
+                      <thead>
+                        <tr>
+                          <th class="event-page__stats-cell event-page__stats-cell--head event-page__stats-cell--left">
+                            Joueur</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">K</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">D</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">A</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">K/D</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="p in match.playerStats.filter((ps) => ps.initialTeamNumber === 2)" :key="p.id">
+                          <td class="event-page__stats-cell event-page__stats-cell--left" :title="p.name">{{ p.name }}
+                          </td>
+                          <td class="event-page__stats-cell">{{ p.totalKills }}</td>
+                          <td class="event-page__stats-cell">{{ p.totalDeaths }}</td>
+                          <td class="event-page__stats-cell">{{ p.totalAssists }}</td>
+                          <td class="event-page__stats-cell">{{ formatKd(p.kdRatio) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="event-page__team-block">
+                    <h3 class="event-page__team-title">Équipe 3</h3>
+                    <table class="event-page__stats-table">
+                      <thead>
+                        <tr>
+                          <th class="event-page__stats-cell event-page__stats-cell--head event-page__stats-cell--left">
+                            Joueur</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">K</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">D</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">A</th>
+                          <th class="event-page__stats-cell event-page__stats-cell--head">K/D</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="p in match.playerStats.filter((ps) => ps.initialTeamNumber === 3)" :key="p.id">
+                          <td class="event-page__stats-cell event-page__stats-cell--left" :title="p.name">{{ p.name }}
+                          </td>
+                          <td class="event-page__stats-cell">{{ p.totalKills }}</td>
+                          <td class="event-page__stats-cell">{{ p.totalDeaths }}</td>
+                          <td class="event-page__stats-cell">{{ p.totalAssists }}</td>
+                          <td class="event-page__stats-cell">{{ formatKd(p.kdRatio) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+            </article>
+          </div>
+        </section>
       </section>
     </main>
   </div>
@@ -165,6 +186,58 @@ const { data, pending } = await useAsyncData<EventWithMatches | null>(
 
 const event = computed(() => data.value);
 
+const overview = computed(() => {
+  const ev = event.value;
+  if (!ev) {
+    return {
+      totalMatches: 0,
+      wins: 0,
+      played: 0,
+      winrate: 0,
+      totalTeamKills: 0,
+      avgTeamKillsPerMatch: 0,
+      totalRounds: 0,
+    };
+  }
+
+  const matches = ev.matches;
+  const totalMatches = matches.length;
+  const playedWithTeam = matches.filter((m) => m.myTeamNumber !== null);
+  const played = playedWithTeam.length;
+  const wins = playedWithTeam.filter((m) => m.myTeamWon === true).length;
+  const winrate = played ? (wins / played) * 100 : 0;
+
+  let totalTeamKills = 0;
+  let totalRounds = 0;
+
+  for (const match of matches) {
+    const rounds =
+      (typeof match.team2Score === 'number' ? match.team2Score : 0) +
+      (typeof match.team3Score === 'number' ? match.team3Score : 0);
+    totalRounds += rounds;
+
+    if (match.myTeamNumber) {
+      for (const p of match.playerStats) {
+        if (p.initialTeamNumber === match.myTeamNumber) {
+          totalTeamKills += p.totalKills;
+        }
+      }
+    }
+  }
+
+  const avgTeamKillsPerMatch = totalMatches ? totalTeamKills / totalMatches : 0;
+
+  return {
+    totalMatches,
+    wins,
+    played,
+    winrate,
+    totalTeamKills,
+    avgTeamKillsPerMatch,
+    totalRounds,
+  };
+});
+
 function formatDate(value: string | null) {
   if (!value) return '';
   const d = new Date(value);
@@ -176,3 +249,234 @@ function formatKd(kd: number) {
   return kd.toFixed(2);
 }
 </script>
+
+<style scoped lang="scss">
+@use '~/assets/styles/variables' as *;
+
+.event-page {
+  min-height: 100vh;
+  background-color: $color-bg;
+  color: $color-text;
+
+  &__main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: $spacing-2xl $spacing-lg;
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-lg;
+    margin-bottom: $spacing-xl;
+  }
+
+  &__header-left {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xs;
+  }
+
+  &__title {
+    font-size: $font-size-xl;
+    font-weight: 600;
+  }
+
+  &__slug {
+    font-size: $font-size-sm;
+    color: $color-text-soft;
+  }
+
+  &__back-link {
+    font-size: $font-size-xs;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $radius-md;
+    background-color: $color-surface;
+    border: 1px solid $color-border;
+    color: $color-text;
+    text-decoration: none;
+  }
+
+  &__loading,
+  &__error,
+  &__empty {
+    font-size: $font-size-sm;
+    color: $color-text-soft;
+  }
+
+  &__error {
+    color: $color-danger;
+  }
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xl;
+  }
+
+  &__bento {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: $spacing-lg;
+  }
+
+  &__bento-card {
+    border-radius: $radius-lg;
+    padding: $spacing-lg;
+    background-color: $color-surface;
+    border: 1px solid $color-border-soft;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.6);
+  }
+
+  &__bento-card--winrate {
+    background: linear-gradient(135deg, $color-accent-soft, $color-surface);
+  }
+
+  &__bento-label {
+    font-size: $font-size-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: $color-text-soft;
+    margin-bottom: $spacing-xs;
+  }
+
+  &__bento-value {
+    font-size: 26px;
+    font-weight: 600;
+    margin-bottom: $spacing-xs;
+  }
+
+  &__bento-sub {
+    font-size: $font-size-xs;
+    color: $color-text-soft;
+  }
+
+  &__matches {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+  }
+
+  &__section-title {
+    font-size: $font-size-sm;
+    font-weight: 600;
+  }
+
+  &__matches-list {
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-md;
+  }
+
+  &__match-card {
+    border-radius: $radius-md;
+    padding: $spacing-md;
+    background-color: $color-surface;
+    border: 1px solid $color-border;
+  }
+
+  &__match-header {
+    display: flex;
+    justify-content: space-between;
+    gap: $spacing-md;
+    margin-bottom: $spacing-sm;
+  }
+
+  &__match-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: $font-size-xs;
+  }
+
+  &__match-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    color: $color-text-soft;
+  }
+
+  &__match-map,
+  &__match-score {
+    font-size: $font-size-sm;
+  }
+
+  &__match-meta {
+    text-align: right;
+    font-size: $font-size-xs;
+    color: $color-text-soft;
+    display: flex;
+    flex-direction: column;
+    gap: $spacing-xs;
+  }
+
+  &__match-result-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: $radius-pill;
+    padding: 2px 8px;
+    font-size: 10px;
+    border: 1px solid $color-border;
+  }
+
+  &__match-result-pill--win {
+    background-color: $color-accent-soft;
+    color: $color-accent;
+  }
+
+  &__match-result-pill--loss {
+    background-color: rgba(248, 113, 113, 0.08);
+    color: $color-danger;
+  }
+
+  &__match-details {
+    font-size: $font-size-xs;
+    color: $color-text;
+    margin-top: $spacing-sm;
+  }
+
+  &__match-details-summary {
+    cursor: pointer;
+    color: $color-text-soft;
+  }
+
+  &__match-details-grid {
+    margin-top: $spacing-sm;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: $spacing-md;
+
+    @media (min-width: 768px) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  &__team-block {}
+
+  &__team-title {
+    font-size: $font-size-xs;
+    font-weight: 600;
+    margin-bottom: $spacing-xs;
+  }
+
+  &__stats-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  &__stats-cell {
+    border: 1px solid $color-border;
+    padding: 4px 6px;
+    text-align: right;
+    font-size: $font-size-xs;
+  }
+
+  &__stats-cell--head {
+    background-color: $color-surface-alt;
+    font-weight: 500;
+  }
+
+  &__stats-cell--left {
+    text-align: left;
+  }
+}
+</style>
